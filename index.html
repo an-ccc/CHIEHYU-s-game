@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>霍格華茲：極限飛行 (雙平台融合版)</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap');
+
+        body {
+            margin: 0; padding: 0; background-color: #000; color: #ecf0f1;
+            font-family: 'Cinzel', '微軟正黑體', serif; display: flex;
+            justify-content: center; align-items: center; width: 100vw; height: 100vh;
+            overflow: hidden; user-select: none; touch-action: none;
+        }
+
+        #game-container {
+            position: relative; width: 100vw; height: 100vh;
+            background: #000; overflow: hidden;
+        }
+
+        canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center;
+            align-items: center; background: rgba(5, 8, 12, 0.95);
+            z-index: 100; transition: opacity 0.5s;
+        }
+
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+
+        /* 直立螢幕警告 (要求轉橫向) */
+        #portrait-warning {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 9999; display: none;
+            flex-direction: column; justify-content: center; align-items: center;
+            color: #d4af37; text-align: center; padding: 20px;
+        }
+        #portrait-warning h2 { font-size: 6vw; margin-bottom: 20px; }
+        #portrait-warning svg { width: 30vw; height: 30vw; fill: #d4af37; animation: rotatePhone 2s infinite ease-in-out; }
+        @keyframes rotatePhone { 0% { transform: rotate(0deg); } 50% { transform: rotate(-90deg); } 100% { transform: rotate(-90deg); } }
+        
+        @media screen and (orientation: portrait) {
+            #portrait-warning { display: flex; }
+        }
+
+        h1 {
+            font-size: 5vmin; color: #d4af37;
+            text-shadow: 0 0 15px rgba(212, 175, 55, 0.8), 2px 2px 5px #000;
+            margin-bottom: 5px; letter-spacing: 2px; text-align: center;
+        }
+
+        .subtitle { font-size: 2vmin; color: #bdc3c7; margin-bottom: 20px; letter-spacing: 1px; text-align: center; }
+
+        .fs-btn {
+            position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            padding: 5px 15px; background: rgba(0,0,0,0.6); color: #bdc3c7;
+            border: 1px solid #7f8c8d; border-radius: 5px; cursor: pointer;
+            z-index: 110; font-family: '微軟正黑體'; font-weight: bold; transition: 0.3s;
+            font-size: 2vmin;
+        }
+        .fs-btn:hover { background: #d4af37; color: #000; border-color: #d4af37; }
+
+        /* 平台選擇卡片 */
+        .platform-card {
+            width: 35vmin; height: 25vmin; border-radius: 10px; border: 2px solid #555;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: linear-gradient(145deg, #1a252f, #111); cursor: pointer; transition: 0.3s;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.8);
+        }
+        .platform-card:hover { transform: scale(1.05); border-color: #f1c40f; box-shadow: 0 10px 25px rgba(241, 196, 15, 0.4); }
+        .platform-card h2 { font-size: 3.5vmin; margin: 0; color: #fff; text-shadow: 0 0 10px #000; }
+        .platform-card p { font-size: 1.8vmin; color: #bdc3c7; margin-top: 10px; }
+
+        /* 真實感角色選擇網格 */
+        .char-grid {
+            display: flex; flex-direction: row; gap: 15px; width: 90%; 
+            max-width: 1200px; overflow-x: auto; padding: 10px 0;
+            justify-content: center; scroll-snap-type: x mandatory;
+        }
+
+        .char-card {
+            flex: 0 0 200px; height: 35vmin; border-radius: 8px; overflow: hidden;
+            cursor: pointer; border: 2px solid #2c3e50; scroll-snap-align: center;
+            transition: all 0.3s ease; box-shadow: 0 10px 20px rgba(0,0,0,0.8);
+            background: #111; position: relative;
+        }
+
+        .char-card:hover, .char-card:active {
+            border-color: #f1c40f; transform: scale(1.05);
+            box-shadow: 0 15px 35px rgba(241, 196, 15, 0.6); z-index: 10;
+        }
+
+        .char-card img {
+            width: 100%; height: 100%; object-fit: cover;
+            filter: grayscale(10%) contrast(115%) brightness(95%);
+            transition: filter 0.3s, transform 0.5s; opacity: 0.9; pointer-events: none;
+        }
+        .char-card:hover img, .char-card:active img { 
+            filter: grayscale(0%) contrast(125%) brightness(110%); transform: scale(1.1); opacity: 1; 
+        }
+
+        .char-info {
+            position: absolute; bottom: 0; left: 0; width: 100%;
+            background: linear-gradient(to top, rgba(0,0,0,0.95) 20%, transparent);
+            padding: 20px 10px 10px; box-sizing: border-box; text-align: center; pointer-events: none;
+        }
+
+        .char-info h3 { margin: 0; color: #fff; font-size: 2.5vmin; text-shadow: 1px 1px 3px #000; }
+        .char-info p { margin: 5px 0 0; color: #f1c40f; font-size: 1.5vmin; font-weight: bold; }
+
+        /* UI 儀表板 */
+        #hud {
+            position: absolute; top: 10px; left: 20px; right: 20px;
+            display: flex; justify-content: space-between; pointer-events: none; z-index: 50;
+        }
+
+        .hud-box {
+            background: rgba(10, 10, 15, 0.75); border: 1px solid #555;
+            padding: 10px 20px; border-radius: 8px; font-weight: bold;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.8); backdrop-filter: blur(5px);
+        }
+
+        .progress-container { width: 30vw; height: 1.5vmin; background: #111; border-radius: 6px; margin-top: 5px; overflow: hidden; border: 1px solid #555; box-shadow: inset 0 0 10px #000; }
+        .progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #3498db, #9b59b6, #f1c40f); transition: width 0.2s; box-shadow: 0 0 10px #9b59b6; }
+        
+        #hp-bar-container { width: 15vw; height: 1.5vmin; background: #111; border-radius: 6px; margin-top: 5px; overflow: hidden; border: 1px solid #555; }
+        #hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #c0392b, #e74c3c, #f1c40f); transition: width 0.2s; }
+
+        #boss-ui {
+            position: absolute; top: 15%; left: 50%; transform: translateX(-50%);
+            text-align: center; width: 50vw; pointer-events: none; z-index: 50;
+        }
+        #boss-hp-bg { width: 100%; height: 2vmin; background: #111; border: 1px solid #444; border-radius: 1vmin; overflow: hidden; box-shadow: 0 0 20px rgba(46,204,113,0.3); }
+        #boss-hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #1e8449, #2ecc71); transition: width 0.2s; }
+
+        .btn {
+            padding: 12px 40px; font-size: 3vmin; font-family: 'Cinzel', serif; font-weight: bold;
+            background: linear-gradient(135deg, #d4af37, #f39c12); color: #000; border: none; border-radius: 5px;
+            cursor: pointer; transition: 0.3s; margin-top: 20px; box-shadow: 0 5px 15px rgba(212, 175, 55, 0.4);
+            pointer-events: auto;
+        }
+        .btn:hover, .btn:active { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(212, 175, 55, 0.8); color: #fff; }
+
+        /* 第 10 關準星 */
+        #crosshair {
+            position: absolute; width: 5vmin; height: 5vmin; pointer-events: none; z-index: 40;
+            border: 2px solid rgba(255,255,255,0.8); border-radius: 50%;
+            transform: translate(-50%, -50%); transition: transform 0.1s ease-out;
+            box-shadow: 0 0 10px rgba(255,255,255,0.5); top: 50%; left: 50%;
+        }
+        #crosshair::after { content: ''; position: absolute; top: 50%; left: 50%; width: 1vmin; height: 1vmin; background: #ff0000; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 5px #f00;}
+
+        /* 過場躍遷動畫文字 */
+        #warp-text {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 5vmin; color: #fff; text-shadow: 0 0 20px #3498db, 0 0 10px #fff;
+            text-align: center; opacity: 0; pointer-events: none; z-index: 80; transition: opacity 1s;
+        }
+        #warp-sub { font-size: 2.5vmin; color: #f1c40f; margin-top: 10px; text-shadow: 0 0 15px #f39c12; }
+
+        /* ==== 手機虛擬按鍵 (On-Screen Controls) ==== */
+        #mobile-controls {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 60;
+        }
+        .touch-btn {
+            pointer-events: auto; position: absolute;
+            background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3);
+            color: white; border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 3vmin; font-family: '微軟正黑體'; font-weight: bold; text-shadow: 1px 1px 2px #000;
+            user-select: none; -webkit-user-select: none;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5); backdrop-filter: blur(3px);
+            transition: background 0.1s, transform 0.1s;
+        }
+        .touch-btn:active, .touch-btn.active { background: rgba(212, 175, 55, 0.6); border-color: #f1c40f; transform: scale(0.95); }
+
+        /* 右側 動作按鈕 */
+        #btn-accel { bottom: 5vh; right: 5vw; width: 14vmin; height: 14vmin; font-size: 2.5vmin; background: rgba(52, 152, 219, 0.3); }
+        #btn-defend { bottom: 25vh; right: 5vw; width: 12vmin; height: 12vmin; font-size: 2.5vmin; background: rgba(41, 128, 185, 0.5); }
+        #btn-attack { bottom: 5vh; right: 20vw; width: 16vmin; height: 16vmin; font-size: 3.5vmin; background: rgba(231, 76, 60, 0.5); border-color: #e74c3c; }
+        #btn-attack:active, #btn-attack.active { background: rgba(231, 76, 60, 0.8); }
+
+    </style>
+</head>
+<body>
+
+<!-- 直立螢幕警告 -->
+<div id="portrait-warning">
+    <h2>請將裝置轉為橫向</h2>
+    <p>獲得最佳的魔法飛行視野！</p>
+    <svg viewBox="0 0 24 24"><path d="M16 1H8C6.34 1 5 2.34 5 4v16c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V4c0-1.66-1.34-3-3-3zm1 19c0 .55-.45 1-1 1H8c-.55 0-1-.45-1-1V4c0-.55.45-1 1-1h8c.55 0 1 .45 1 1v16zM12 18c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg>
+</div>
+
+<div id="game-container">
+    <button class="fs-btn" id="fsBtn" onclick="toggleFullScreen()">⛶ 全螢幕</button>
+    
+    <div id="crosshair" class="hidden"></div>
+
+    <div id="hud" class="hidden">
+        <div class="hud-box">
+            <div id="player-name-hud" style="color: #d4af37; font-size: 2.5vmin;">玩家</div>
+            <div id="hp-text" style="font-size: 1.8vmin; margin-top: 2px;">HP: 100 / 100</div>
+            <div id="hp-bar-container"><div id="hp-bar"></div></div>
+        </div>
+        <div class="hud-box" style="text-align: center;">
+            <div id="level-display" style="font-size: 3vmin; color: #fff; text-shadow: 0 0 10px #fff;">關卡 1</div>
+            <div id="target-display" style="font-size: 1.8vmin; color: #bdc3c7; margin-top: 2px;">場景: 霍格華茲大廳</div>
+            <div class="progress-container" id="prog-container"><div class="progress-bar" id="level-progress"></div></div>
+            <div id="egg-display" style="font-size: 1.8vmin; color: #f1c40f; margin-top: 2px;">已收集龍蛋: 0</div>
+        </div>
+        <!-- PC 操作提示，如果是手機模式會自動隱藏 -->
+        <div id="pc-hints" class="hud-box" style="text-align: right; width: 250px;">
+            <div style="font-size: 1.8vmin; color: #95a5a6; margin-bottom: 5px;">操作指南</div>
+            <div style="font-size: 1.5vmin; color: #ecf0f1;">[方向鍵/WASD] 移動</div>
+            <div style="font-size: 1.5vmin; color: #f1c40f;">[Ctrl] 按住加速飛行</div>
+            <div style="font-size: 1.5vmin; color: #3498db;">[Shift] 啟動防禦護盾 (防護撞擊)</div>
+            <div id="hint-attack" class="hidden" style="font-size: 1.5vmin; color: #e74c3c;">[滑鼠左鍵] 發射咒語</div>
+        </div>
+    </div>
+
+    <!-- 手機虛擬按鍵 (移除了方向鍵，保留動作鍵) -->
+    <div id="mobile-controls" class="hidden">
+        <div class="touch-btn" id="btn-accel">🚀<br>加速</div>
+        <div class="touch-btn hidden" id="btn-defend">🛡️<br>防禦</div>
+        <div class="touch-btn hidden" id="btn-attack">⚡<br>攻擊</div>
+    </div>
+
+    <div id="boss-ui" class="hidden">
+        <div style="color: #fff; font-size: 2.5vmin; margin-bottom: 5px; text-shadow: 0 0 15px #2ecc71;">佛地魔 (Voldemort)</div>
+        <div id="boss-hp-bg"><div id="boss-hp-bar"></div></div>
+    </div>
+
+    <div id="warp-text">
+        <div id="warp-title">突破成功！光速躍遷</div>
+        <div id="warp-sub">空間撕裂中...</div>
+    </div>
+
+    <!-- 0. 平台選擇畫面 -->
+    <div id="platform-screen" class="overlay">
+        <h1>選擇遊玩裝置</h1>
+        <div class="subtitle">請選擇您目前使用的裝置，以載入最佳的操作介面</div>
+        <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 30px; margin-top: 20px;">
+            <div class="platform-card" onclick="selectPlatform('pc')">
+                <h2 style="color: #3498db;">💻 電腦版 (PC)</h2>
+                <p>鍵盤移動操作 + 滑鼠射擊</p>
+            </div>
+            <div class="platform-card" onclick="selectPlatform('mobile')">
+                <h2 style="color: #e74c3c;">📱 手機版 (Mobile)</h2>
+                <p>手指滑動螢幕 + 虛擬動作鈕</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1. 開始畫面與人物選擇 -->
+    <div id="start-screen" class="overlay hidden">
+        <h1>極限飛行：生存戰</h1>
+        <div class="subtitle">點擊選擇你的巫師角色</div>
+        
+        <div class="char-grid">
+            <div class="char-card" onclick="startGame('哈利', '#e74c3c', '#5e1914', '#5c3a21')">
+                <img src="https://images.unsplash.com/photo-1504439904041-92ed131349c7?auto=format&fit=crop&w=400&q=80" alt="哈利">
+                <div class="char-info"><h3>哈利</h3><p>冬青木魔杖</p></div>
+            </div>
+            <div class="char-card" onclick="startGame('妙麗', '#3498db', '#5e1914', '#d4c0a1')">
+                <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80" alt="妙麗">
+                <div class="char-info"><h3>妙麗</h3><p>葡萄藤木魔杖</p></div>
+            </div>
+            <div class="char-card" onclick="startGame('榮恩', '#e67e22', '#5e1914', '#8b5a2b')">
+                <img src="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=400&q=80" alt="榮恩">
+                <div class="char-info"><h3>榮恩</h3><p>柳木魔杖</p></div>
+            </div>
+            <div class="char-card" onclick="startGame('張秋', '#ff9ff3', '#1c39bb', '#3d2314')">
+                <img src="https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=400&q=80" alt="張秋">
+                <div class="char-info"><h3>張秋</h3><p>櫻桃木魔杖</p></div>
+            </div>
+            <div class="char-card" onclick="startGame('金妮', '#f1c40f', '#5e1914', '#6b4226')">
+                <img src="https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80" alt="金妮">
+                <div class="char-info"><h3>金妮</h3><p>紫杉木魔杖</p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 關卡準備畫面 -->
+    <div id="level-ready-screen" class="overlay hidden" style="background: rgba(0,0,0,0.85); z-index: 95;">
+        <h1 id="ready-title" style="font-size: 5vmin; color: #f1c40f; text-shadow: 0 0 20px #f39c12;"></h1>
+        <p id="ready-desc" class="subtitle" style="font-size: 2.5vmin; color: #fff; text-shadow: 0 0 10px #bdc3c7;"></p>
+        <button class="btn" onclick="startNextLevel()">準備起飛</button>
+    </div>
+
+    <!-- 結局畫面 -->
+    <div id="end-screen" class="overlay hidden" style="background: rgba(0,0,0,0.4);">
+        <h1 style="font-size: 8vmin;">史詩勝利</h1>
+        <p class="subtitle" style="font-size: 3vmin; text-align: center; line-height: 1.8; text-shadow: 0 0 10px #000;">
+            佛地魔的魔杖化為灰燼...<br>
+            你衝破黑暗雲層，霍格華茲為你綻放勝利的煙火！<br>
+            魔法世界再次迎來和平。
+        </p>
+        <button class="btn" onclick="location.reload()">返回首頁</button>
+    </div>
+
+    <!-- 死亡畫面 -->
+    <div id="death-screen" class="overlay hidden" style="background: rgba(20, 0, 0, 0.95);">
+        <h1 style="color: #e74c3c; font-size: 8vmin; text-shadow: 0 0 30px #c0392b;">墜落黑暗...</h1>
+        <p class="subtitle" style="font-size: 3vmin;">你被擊落了。要從這一關重新開始嗎？</p>
+        <button class="btn" style="background: linear-gradient(135deg, #e74c3c, #c0392b); color: white;" onclick="retryLevel()">重試本關</button>
+        <button class="btn" style="background: transparent; color: #95a5a6; font-size: 2vmin; box-shadow: none; border: 1px solid #7f8c8d; margin-top: 15px;" onclick="location.reload()">放棄並回首頁</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let CW, CH;
+    let boundsX, boundsY; 
+    let isMobileMode = false; 
+    
+    function resizeCanvas() {
+        CW = window.innerWidth;
+        CH = window.innerHeight;
+        canvas.width = CW;
+        canvas.height = CH;
+        boundsX = CW * 1.5;
+        boundsY = CH * 1.5;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function toggleFullScreen() {
+        const elem = document.documentElement;
+        try {
+            if (!document.fullscreenElement) {
+                let req = elem.requestFullscreen || elem.webkitRequestFullscreen;
+                if (req) {
+                    let p = req.call(elem);
+                    if (p && typeof p.catch === 'function') p.catch(e => console.warn(e));
+                }
+            } else {
+                let exit = document.exitFullscreen || document.webkitExitFullscreen;
+                if (exit) {
+                    let p = exit.call(document);
+                    if (p && typeof p.catch === 'function') p.catch(e => console.warn(e));
+                }
+            }
+        } catch (err) {}
+    }
+
+    let FOV = 400;
+    let gameState = 'PLATFORM_SELECT'; 
+    let currentLevel = 1;
+    let keys = {};
+    let mouse = { x: CW/2, y: CH/2, isDown: false, clicked: false };
+    
+    let playerPos = { x: 0, y: 0, speed: 20 };
+
+    // 手機版滑動觸控相關變數
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isDragging = false;
+    let dragTouchId = null;
+    let touchDxRaw = 0; // 用於視覺傾斜計算
+    const dragSensitivity = 3.5; 
+
+    const player = {
+        name: '', magicColor: '', sleeveColor: '', wandColor: '',
+        hp: 100, maxHp: 100, eggs: 0, isDefending: false, isAccelerating: false, invulnTimer: 0,
+        progress: 0, maxProgress: 2500
+    };
+
+    let entities = []; 
+    let particles = [];
+    let fireworks = []; 
+    let stars = [];
+    let scenery = []; 
+    const boss = { x: 0, y: -50, z: 800, hp: 200, maxHp: 200, vx: 20, attackTimer: 0 };
+    let transitionTimer = 0;
+
+    const levelsConfig = [
+        { level: 1, name: "霍格華茲大廳", speed: 12, spawnRate: 0.02, bgImgUrl: "https://images.unsplash.com/photo-1542466500-dccb2789cbbb?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(212, 175, 55, 0.4)", desc: "閃避古老石柱與漂浮燭光" },
+        { level: 2, name: "黑湖水面", speed: 14, spawnRate: 0.035, bgImgUrl: "https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(0, 116, 217, 0.4)", desc: "貼著幽暗且迷霧籠罩的水面飛行" },
+        { level: 3, name: "禁忌森林", speed: 16, spawnRate: 0.05, bgImgUrl: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(46, 204, 113, 0.25)", desc: "在危機四伏的巨木林中穿梭" },
+        { level: 4, name: "魁地奇球場", speed: 18, spawnRate: 0.065, bgImgUrl: "https://images.unsplash.com/photo-1499346030926-9a72daac6c63?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(100, 150, 255, 0.4)", desc: "迎著強風在金環間競速" },
+        { level: 5, name: "活米村", speed: 20, spawnRate: 0.08, bgImgUrl: "https://images.unsplash.com/photo-1548625361-ec641551c140?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(155, 89, 182, 0.3)", desc: "雪夜中掠過巫師村落屋頂" },
+        { level: 6, name: "斜角巷", speed: 22, spawnRate: 0.095, bgImgUrl: "https://images.unsplash.com/photo-1513624954087-cca71150989c?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(230, 126, 34, 0.4)", desc: "狹窄魔法街道的極限考驗" },
+        { level: 7, name: "阿茲卡班", speed: 25, spawnRate: 0.11, bgImgUrl: "https://images.unsplash.com/photo-1508247155678-75f8f8b3cfa3?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(142, 68, 173, 0.3)", desc: "逃離催狂魔群聚的死亡要塞" },
+        { level: 8, name: "魔法部", speed: 28, spawnRate: 0.13, bgImgUrl: "https://images.unsplash.com/photo-1541336032412-2048a678540d?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(0, 242, 254, 0.25)", desc: "在巨大磁磚大廳躲避追擊" },
+        { level: 9, name: "萬應室", speed: 30, spawnRate: 0.15, bgImgUrl: "https://images.unsplash.com/photo-1519070994522-88c6b756330e?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(243, 156, 18, 0.4)", desc: "堆滿無數雜物的混沌房間" },
+        { level: 10, name: "佛地魔的對決", speed: 5, spawnRate: 0, bgImgUrl: "https://images.unsplash.com/photo-1509114397022-ed747cca3f65?auto=format&fit=crop&w=1200&q=80", bg2: "rgba(39, 174, 96, 0.5)", desc: "防禦索命咒並找機會還擊！" }
+    ];
+
+    levelsConfig.forEach(cfg => {
+        let img = new Image(); img.src = cfg.bgImgUrl; cfg.imgObj = img;
+    });
+
+    for(let i=0; i<200; i++) {
+        stars.push({ x: (Math.random()-0.5)*boundsX*2, y: (Math.random()-0.5)*boundsY*2, z: Math.random()*3000, size: Math.random()*2+1 });
+    }
+
+    // 平台選擇邏輯
+    function selectPlatform(mode) {
+        isMobileMode = (mode === 'mobile');
+        
+        document.getElementById('platform-screen').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+        
+        if(isMobileMode) {
+            document.getElementById('pc-hints').classList.add('hidden'); 
+            toggleFullScreen();
+        }
+        gameState = 'START';
+    }
+
+    // ==== 虛擬觸控按鍵 (右側動作鍵) ====
+    function bindTouchBtn(id, keyName, isClick = false) {
+        const btn = document.getElementById(id);
+        if(!btn) return;
+        
+        const pressObj = (e) => {
+            e.preventDefault(); 
+            e.stopPropagation(); // 避免觸發全螢幕滑動
+            btn.classList.add('active');
+            if(isClick) { mouse.clicked = true; mouse.isDown = true; }
+            else keys[keyName] = true;
+        };
+        const releaseObj = (e) => {
+            e.preventDefault(); 
+            e.stopPropagation();
+            btn.classList.remove('active');
+            if(isClick) mouse.isDown = false;
+            else keys[keyName] = false;
+        };
+
+        btn.addEventListener('touchstart', pressObj, {passive: false});
+        btn.addEventListener('mousedown', pressObj);
+        btn.addEventListener('touchend', releaseObj, {passive: false});
+        btn.addEventListener('mouseup', releaseObj);
+        btn.addEventListener('touchcancel', releaseObj);
+        btn.addEventListener('mouseleave', releaseObj);
+    }
+
+    bindTouchBtn('btn-accel', 'ControlLeft');
+    bindTouchBtn('btn-defend', 'ShiftLeft');
+    bindTouchBtn('btn-attack', '', true);
+
+    // ==== 手機版：全螢幕滑動拖曳 (Swipe/Drag to Move) ====
+    canvas.addEventListener('touchstart', e => {
+        if (!isMobileMode || dragTouchId !== null || (gameState !== 'PLAYING' && gameState !== 'BOSS')) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            dragTouchId = e.changedTouches[i].identifier;
+            touchStartX = e.changedTouches[i].clientX;
+            touchStartY = e.changedTouches[i].clientY;
+            isDragging = true;
+            break; 
+        }
+    }, {passive: false});
+
+    canvas.addEventListener('touchmove', e => {
+        if (!isMobileMode || !isDragging || (gameState !== 'PLAYING' && gameState !== 'BOSS')) return;
+        e.preventDefault(); 
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === dragTouchId) {
+                let currentX = e.changedTouches[i].clientX;
+                let currentY = e.changedTouches[i].clientY;
+                
+                let dx = currentX - touchStartX;
+                let dy = currentY - touchStartY;
+                touchDxRaw = dx; // 儲存供手臂傾斜使用
+
+                let speedMult = player.isAccelerating ? 1.5 : 1.0;
+                
+                // 拖曳位移 1:1 轉換至玩家位置 (依據敏感度)
+                playerPos.x += dx * dragSensitivity * speedMult;
+                playerPos.y += dy * dragSensitivity * speedMult;
+
+                touchStartX = currentX;
+                touchStartY = currentY;
+                break;
+            }
+        }
+    }, {passive: false});
+
+    const endDrag = (e) => {
+        if (!isMobileMode) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === dragTouchId) {
+                isDragging = false;
+                dragTouchId = null;
+                break;
+            }
+        }
+    };
+    canvas.addEventListener('touchend', endDrag);
+    canvas.addEventListener('touchcancel', endDrag);
+
+
+    // PC 鍵盤與滑鼠事件
+    window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if(e.code === 'ControlLeft' || e.code === 'ControlRight') e.preventDefault(); 
+    });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+    
+    canvas.addEventListener('mousemove', e => {
+        if (!isMobileMode) {
+            mouse.x = e.clientX; mouse.y = e.clientY;
+            if (currentLevel === 10) {
+                let ch = document.getElementById('crosshair');
+                ch.style.left = mouse.x + 'px'; ch.style.top = mouse.y + 'px';
+            }
+        }
+    });
+    canvas.addEventListener('mousedown', () => { if(!isMobileMode) { mouse.isDown = true; mouse.clicked = true; } });
+    canvas.addEventListener('mouseup', () => { if(!isMobileMode) mouse.isDown = false; });
+
+    function startGame(name, mColor, sColor, wColor) {
+        player.name = name; player.magicColor = mColor;
+        player.sleeveColor = sColor; player.wandColor = wColor;
+        
+        document.getElementById('player-name-hud').innerText = player.name;
+        document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        
+        currentLevel = 1;
+        player.hp = player.maxHp;
+        
+        gameState = 'LEVEL_READY';
+        document.getElementById('ready-title').innerText = `第 ${currentLevel} 關：${levelsConfig[currentLevel-1].name}`;
+        document.getElementById('ready-desc').innerText = levelsConfig[currentLevel-1].desc;
+        if(isMobileMode) document.getElementById('ready-desc').innerText += " (滑動螢幕任意處閃躲)";
+        document.getElementById('level-ready-screen').classList.remove('hidden');
+        
+        requestAnimationFrame(gameLoop);
+    }
+
+    function loadLevel(levelNum) {
+        const config = levelsConfig[levelNum - 1];
+        document.getElementById('level-display').innerText = `關卡 ${config.level}`;
+        document.getElementById('target-display').innerText = `${config.name}`;
+        
+        player.progress = 0;
+        playerPos = { x: 0, y: 0, speed: 20 + levelNum }; 
+        entities = []; particles = []; scenery = []; fireworks = [];
+        touchDxRaw = 0; // 重置滑動傾角
+        
+        document.getElementById('crosshair').classList.add('hidden');
+        document.getElementById('hint-attack').classList.add('hidden');
+        document.getElementById('btn-defend').classList.add('hidden');
+        document.getElementById('btn-attack').classList.add('hidden');
+        
+        if (levelNum === 10) {
+            document.getElementById('boss-ui').classList.remove('hidden');
+            document.getElementById('prog-container').classList.add('hidden');
+            document.getElementById('target-display').innerText = "躲避索命咒並還擊！";
+            document.getElementById('crosshair').classList.remove('hidden');
+            
+            if(!isMobileMode) document.getElementById('hint-attack').classList.remove('hidden');
+            
+            if(isMobileMode) {
+                document.getElementById('btn-defend').classList.remove('hidden');
+                document.getElementById('btn-attack').classList.remove('hidden');
+                
+                // 手機版準星強制鎖定畫面正中央
+                mouse.x = CW / 2; mouse.y = CH / 2;
+                let ch = document.getElementById('crosshair');
+                ch.style.left = mouse.x + 'px'; ch.style.top = mouse.y + 'px';
+            } else {
+                let ch = document.getElementById('crosshair');
+                ch.style.left = mouse.x + 'px'; ch.style.top = mouse.y + 'px';
+            }
+            
+            boss.hp = boss.maxHp; boss.z = 1500; boss.attackTimer = 0;
+        }
+        updateUI();
+    }
+
+    function retryLevel() {
+        document.getElementById('death-screen').classList.add('hidden');
+        player.hp = player.maxHp;
+        
+        gameState = 'LEVEL_READY';
+        document.getElementById('ready-title').innerText = `重試第 ${currentLevel} 關：${levelsConfig[currentLevel-1].name}`;
+        document.getElementById('ready-desc').innerText = "振作精神，再次挑戰！";
+        document.getElementById('level-ready-screen').classList.remove('hidden');
+    }
+
+    function triggerTransition() {
+        gameState = 'TRANSITION'; transitionTimer = 0; entities = []; 
+        document.getElementById('warp-text').style.opacity = 1;
+        if(isMobileMode) document.getElementById('mobile-controls').classList.add('hidden');
+    }
+
+    function startNextLevel() {
+        document.getElementById('level-ready-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        if(isMobileMode) document.getElementById('mobile-controls').classList.remove('hidden');
+        
+        loadLevel(currentLevel);
+        gameState = currentLevel === 10 ? 'BOSS' : 'PLAYING';
+    }
+
+    function spawnEnvironment() {
+        let ex = (Math.random() - 0.5) * boundsX * 1.8; 
+        let ey = (Math.random() - 0.5) * boundsY * 1.8;
+        let z = 3000;
+
+        if(currentLevel === 1 && Math.random() < 0.1) scenery.push({type: 'CANDLE', x: ex, y: ey, z: z, radius: 5});
+        else if (currentLevel === 4 && Math.random() < 0.02) scenery.push({type: 'HOOP', x: ex, y: ey, z: z, radius: 200});
+        else if (currentLevel === 8 && Math.random() < 0.1) scenery.push({type: 'MEMO', x: ex, y: ey, z: z, radius: 10, angle: Math.random()*Math.PI});
+    }
+
+    function spawnEntity(type) {
+        let ex = (Math.random() - 0.5) * boundsX * 1.8;
+        let ey = (Math.random() - 0.5) * boundsY * 1.8;
+        let enemySpeedMultiplier = 5 + (currentLevel * 1.5);
+        
+        if (type === 'DEMENTOR' || type === 'DEATHEATER') {
+            entities.push({
+                type: type, x: ex, y: ey, z: 3000, radius: type === 'DEMENTOR' ? 80 : 60,
+                vx: (Math.random() - 0.5) * enemySpeedMultiplier, vy: (Math.random() - 0.5) * enemySpeedMultiplier
+            });
+        } else if (type === 'EGG') {
+            entities.push({ type: 'EGG', x: ex, y: ey, z: 3000, radius: 45, active: true });
+        }
+    }
+
+    function drawSceneryObject(obj) {
+        let scale = FOV / (FOV + obj.z);
+        if (scale < 0) return; 
+        let sx = CW/2 + (obj.x - playerPos.x) * scale; let sy = CH/2 + (obj.y - playerPos.y) * scale; let sr = obj.radius * scale;
+        ctx.save();
+        if(obj.type === 'CANDLE') {
+            ctx.fillStyle = '#f1c40f'; ctx.shadowColor = '#f39c12'; ctx.shadowBlur = 15*scale;
+            ctx.fillRect(sx - sr/2, sy, sr, sr*3);
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, sy - sr*0.5, sr*0.8, 0, Math.PI*2); ctx.fill();
+        } else if (obj.type === 'HOOP') {
+            ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = sr*0.1;
+            ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI*2); ctx.stroke();
+            ctx.fillStyle = '#b8860b'; ctx.fillRect(sx - sr*0.05, sy + sr, sr*0.1, CH*scale);
+        } else if (obj.type === 'MEMO') {
+            ctx.fillStyle = '#9b59b6'; ctx.translate(sx, sy); ctx.rotate(obj.angle);
+            ctx.beginPath(); ctx.moveTo(0, -sr); ctx.lineTo(sr, sr); ctx.lineTo(-sr, sr); ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    function draw3DObject(obj) {
+        let scale = FOV / (FOV + obj.z);
+        if (scale < 0) return; 
+        let sx = CW/2 + (obj.x - playerPos.x) * scale; let sy = CH/2 + (obj.y - playerPos.y) * scale; let sr = obj.radius * scale;
+        ctx.save();
+        if (obj.type === 'DEMENTOR') {
+            let aura = ctx.createRadialGradient(sx, sy, sr*0.5, sx, sy, sr*2);
+            aura.addColorStop(0, 'rgba(50, 100, 150, 0.7)'); aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(sx, sy, sr*2, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#0a0a0a'; ctx.shadowColor = '#000'; ctx.shadowBlur = 10;
+            ctx.beginPath(); ctx.moveTo(sx, sy - sr); ctx.quadraticCurveTo(sx + sr, sy - sr*0.5, sx + sr*0.8, sy + sr);
+            ctx.lineTo(sx + sr*0.5, sy + sr*1.5); ctx.lineTo(sx, sy + sr); ctx.lineTo(sx - sr*0.5, sy + sr*1.5);
+            ctx.lineTo(sx - sr*0.8, sy + sr); ctx.quadraticCurveTo(sx - sr, sy - sr*0.5, sx, sy - sr); ctx.fill();
+            ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(sx, sy - sr*0.2, sr*0.3, 0, Math.PI*2); ctx.fill();
+
+        } else if (obj.type === 'DEATHEATER') {
+            let aura = ctx.createRadialGradient(sx, sy, sr*0.5, sx, sy, sr*1.5);
+            aura.addColorStop(0, 'rgba(46, 204, 113, 0.8)'); aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(sx, sy, sr*1.5, 0, Math.PI*2); ctx.fill();
+            let mask = ctx.createLinearGradient(sx - sr*0.5, sy - sr*0.5, sx + sr*0.5, sy + sr*0.5);
+            mask.addColorStop(0, '#fff'); mask.addColorStop(0.5, '#7f8c8d'); mask.addColorStop(1, '#2c3e50');
+            ctx.fillStyle = mask; ctx.beginPath(); ctx.ellipse(sx, sy, sr*0.6, sr*0.8, 0, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#111'; ctx.lineWidth = sr*0.05; ctx.beginPath(); ctx.moveTo(sx, sy - sr*0.5); ctx.lineTo(sx, sy + sr*0.5); ctx.stroke(); 
+            ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(sx - sr*0.2, sy - sr*0.1, sr*0.15, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(sx + sr*0.2, sy - sr*0.1, sr*0.15, 0, Math.PI*2); ctx.fill();
+
+        } else if (obj.type === 'EGG') {
+            let grad = ctx.createRadialGradient(sx - sr*0.3, sy - sr*0.3, sr*0.1, sx, sy, sr);
+            grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.3, '#f1c40f'); grad.addColorStop(0.8, '#d35400'); grad.addColorStop(1, '#8e44ad'); 
+            ctx.fillStyle = grad; ctx.shadowColor = '#f39c12'; ctx.shadowBlur = 20 * scale;
+            ctx.beginPath(); ctx.ellipse(sx, sy, sr*0.8, sr, 0, 0, Math.PI*2); ctx.fill();
+            
+        } else if (obj.type === 'SPELL_BOSS' || obj.type === 'SPELL_PLAYER') {
+            let color = obj.type === 'SPELL_BOSS' ? '#2ecc71' : player.magicColor;
+            let grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+            grad.addColorStop(0, '#fff'); grad.addColorStop(0.5, color); grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    function drawFirstPersonArms() {
+        ctx.save();
+        let tilt = 0; let pitch = 0; 
+        
+        // 電腦版或手機版動態傾角計算
+        if (!isMobileMode) {
+            if (keys['ArrowLeft'] || keys['KeyA']) tilt = 0.15;
+            if (keys['ArrowRight'] || keys['KeyD']) tilt = -0.15;
+        } else {
+            // 手機版根據近期拖曳的 dx 產生手部傾斜
+            tilt = -touchDxRaw * 0.015;
+            tilt = Math.max(-0.25, Math.min(0.25, tilt));
+            touchDxRaw *= 0.8; // 每幀自然衰減復原
+        }
+
+        if (gameState === 'WIN_ANIMATION' && transitionTimer < 200) pitch = Math.min(transitionTimer * 0.003, 0.6);
+        
+        let accelOffset = player.isAccelerating ? 20 : 0;
+        if (gameState === 'WIN_ANIMATION') accelOffset = 40; 
+        
+        let armBaseX = isMobileMode ? CW * 0.9 : CW * 0.8;
+        
+        ctx.translate(armBaseX + accelOffset, CH + accelOffset + pitch * 300); 
+        ctx.rotate(-0.5 + tilt - pitch); 
+
+        let scaleArm = CW / 1200; 
+        ctx.fillStyle = player.sleeveColor; ctx.shadowColor = '#000'; ctx.shadowBlur = 15;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-150*scaleArm, -50*scaleArm); ctx.lineTo(-200*scaleArm, 50*scaleArm); ctx.lineTo(-50*scaleArm, 150*scaleArm); ctx.fill();
+
+        ctx.fillStyle = '#e5c298'; ctx.beginPath(); ctx.arc(-180*scaleArm, 0, 30*scaleArm, 0, Math.PI*2); ctx.fill();
+
+        let wandGrad = ctx.createLinearGradient(-180*scaleArm, 0, -450*scaleArm, -100*scaleArm);
+        wandGrad.addColorStop(0, '#221'); wandGrad.addColorStop(0.5, player.wandColor); wandGrad.addColorStop(1, '#110');
+        
+        ctx.strokeStyle = wandGrad; ctx.lineWidth = 12*scaleArm; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-180*scaleArm, 0); ctx.lineTo(-450*scaleArm, -100*scaleArm); ctx.stroke();
+
+        ctx.fillStyle = player.magicColor; ctx.shadowColor = player.magicColor; ctx.shadowBlur = 20;
+        ctx.globalAlpha = 0.8 + Math.sin(Date.now()*0.01)*0.2;
+        ctx.beginPath(); ctx.arc(-450*scaleArm, -100*scaleArm, 8*scaleArm, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+    }
+
+    function update() {
+        if (gameState === 'PLATFORM_SELECT' || gameState === 'START' || gameState === 'DEAD' || gameState === 'LEVEL_READY') return;
+
+        const config = levelsConfig[currentLevel > 10 ? 9 : currentLevel - 1];
+
+        player.isAccelerating = (keys['ControlLeft'] || keys['ControlRight']) && (gameState === 'PLAYING' || gameState === 'BOSS');
+        
+        let targetFOV = player.isAccelerating || gameState === 'WIN_ANIMATION' ? 600 : 400;
+        FOV += (targetFOV - FOV) * 0.1;
+
+        // 電腦版鍵盤移動 (手機版已在 touchmove 內實作 1:1 位移)
+        if (!isMobileMode && (gameState === 'PLAYING' || gameState === 'BOSS')) {
+            let baseMoveSpeed = 15 + currentLevel;
+            playerPos.speed = player.isAccelerating ? baseMoveSpeed * 1.5 : baseMoveSpeed;
+
+            if (keys['ArrowLeft'] || keys['KeyA']) playerPos.x -= playerPos.speed;
+            if (keys['ArrowRight'] || keys['KeyD']) playerPos.x += playerPos.speed;
+            if (keys['ArrowUp'] || keys['KeyW']) playerPos.y -= playerPos.speed;
+            if (keys['ArrowDown'] || keys['KeyS']) playerPos.y += playerPos.speed;
+        }
+
+        playerPos.x = Math.max(-boundsX, Math.min(boundsX, playerPos.x));
+        playerPos.y = Math.max(-boundsY, Math.min(boundsY, playerPos.y));
+
+        player.isDefending = (keys['ShiftLeft'] || keys['ShiftRight']) && (gameState === 'PLAYING' || gameState === 'BOSS');
+        
+        if (player.invulnTimer > 0) player.invulnTimer--;
+
+        let currentEnvSpeed = config.speed * 2;
+        if (player.isAccelerating) currentEnvSpeed *= 2.5; 
+
+        if (gameState === 'TRANSITION') {
+            transitionTimer++;
+            currentEnvSpeed = config.speed * 2 + Math.pow(transitionTimer, 1.5) * 0.1; 
+            
+            if (transitionTimer > 350) document.getElementById('warp-text').style.opacity = 0;
+            if (transitionTimer > 400) { 
+                currentLevel++;
+                
+                gameState = 'LEVEL_READY';
+                document.getElementById('hud').classList.add('hidden');
+                document.getElementById('ready-title').innerText = `第 ${currentLevel} 關：${levelsConfig[currentLevel-1].name}`;
+                document.getElementById('ready-desc').innerText = levelsConfig[currentLevel-1].desc;
+                if(isMobileMode) document.getElementById('ready-desc').innerText += " (滑動螢幕閃躲)";
+                document.getElementById('level-ready-screen').classList.remove('hidden');
+                return;
+            }
+        }
+        
+        if (gameState === 'WIN_ANIMATION') {
+            transitionTimer++;
+            if (transitionTimer < 200) {
+                currentEnvSpeed = config.speed * 5 + transitionTimer; 
+                playerPos.y -= 20;
+            }
+            if (transitionTimer === 600) {
+                gameState = 'WIN';
+                document.getElementById('end-screen').classList.remove('hidden');
+            }
+        }
+
+        if (gameState === 'WIN_ANIMATION' || gameState === 'WIN') {
+            if (Math.random() < 0.08) {
+                let fx = Math.random() * CW; let fy = Math.random() * CH * 0.5;
+                let colors = ['#f1c40f', '#e74c3c', '#3498db', '#2ecc71', '#9b59b6', '#ecf0f1'];
+                let c = colors[Math.floor(Math.random()*colors.length)];
+                for (let i = 0; i < 50; i++) fireworks.push({x: fx, y: fy, vx: (Math.random()-0.5)*12, vy: (Math.random()-0.5)*12, life: 80, color: c});
+            }
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                let fw = fireworks[i];
+                fw.x += fw.vx; fw.y += fw.vy; fw.vy += 0.1; 
+                fw.life--;
+                if (fw.life <= 0) fireworks.splice(i, 1);
+            }
+        }
+
+        let isSnowing = currentLevel === 5;
+        stars.forEach(s => {
+            s.z -= currentEnvSpeed;
+            if (isSnowing) s.y += 15; 
+            if (s.z < 0 || s.y > boundsY*2) { 
+                s.z = 3000; s.x = playerPos.x + (Math.random()-0.5)*boundsX*2; s.y = playerPos.y + (Math.random()-0.5)*boundsY*2; 
+            }
+        });
+
+        if (gameState === 'PLAYING' || gameState === 'BOSS') {
+            spawnEnvironment();
+            let currentSpawnRate = config.spawnRate * (player.isAccelerating ? 4.0 : 1);
+            if (gameState === 'PLAYING' && Math.random() < currentSpawnRate) spawnEntity(Math.random() > 0.3 ? 'DEMENTOR' : 'DEATHEATER');
+            if (gameState === 'PLAYING' && Math.random() < 0.005) spawnEntity('EGG');
+        }
+
+        for (let i = scenery.length - 1; i >= 0; i--) {
+            scenery[i].z -= currentEnvSpeed;
+            if(scenery[i].type === 'MEMO') scenery[i].angle += 0.05;
+            if (scenery[i].z < -500) scenery.splice(i, 1);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx; p.y += p.vy; 
+            p.z -= (gameState === 'WIN_ANIMATION' ? currentEnvSpeed * 0.8 : currentEnvSpeed * 0.5);
+            p.life--;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (gameState === 'PLAYING') {
+            let progressGain = player.isAccelerating ? 2.5 : (player.isDefending ? 0.5 : 1);
+            player.progress += progressGain;
+
+            for (let i = entities.length - 1; i >= 0; i--) {
+                let e = entities[i];
+                e.x += e.vx || 0; e.y += e.vy || 0;
+                e.z -= currentEnvSpeed * (e.type==='EGG'?0.8:1.2); 
+
+                if (e.z < 100 && e.z > -100) {
+                    let dist = Math.hypot(e.x - playerPos.x, e.y - playerPos.y);
+                    if (dist < e.radius + 150) { 
+                        if (e.type === 'EGG') {
+                            player.eggs++; player.hp = Math.min(player.maxHp, player.hp + 25);
+                            for(let j=0;j<20;j++) particles.push({x: playerPos.x, y: playerPos.y, z: 200, vx: (Math.random()-0.5)*20, vy: (Math.random()-0.5)*20, life: 30, color: '#f1c40f', size: 8});
+                        } else if (player.invulnTimer <= 0) {
+                            if (player.isDefending) {
+                                player.hp -= 2;
+                                player.invulnTimer = 20;
+                                document.getElementById('game-container').style.boxShadow = "inset 0 0 100px rgba(52,152,219,0.8)";
+                                setTimeout(() => document.getElementById('game-container').style.boxShadow = "none", 200);
+                            } else {
+                                let dmg = player.isAccelerating ? 25 : 15;
+                                player.hp -= dmg; 
+                                player.invulnTimer = 30; 
+                                document.getElementById('game-container').style.boxShadow = "inset 0 0 150px rgba(255,0,0,0.8)";
+                                setTimeout(() => document.getElementById('game-container').style.boxShadow = "none", 200);
+                            }
+                        }
+                        entities.splice(i, 1); continue;
+                    }
+                }
+                if (e.z < -200) entities.splice(i, 1); 
+            }
+
+            if (player.hp <= 0) {
+                gameState = 'DEAD';
+                document.getElementById('hud').classList.add('hidden');
+                document.getElementById('death-screen').classList.remove('hidden');
+                if(isMobileMode) document.getElementById('mobile-controls').classList.add('hidden');
+            }
+
+            if (player.progress >= player.maxProgress) triggerTransition();
+
+        } else if (gameState === 'BOSS') {
+            boss.x += boss.vx;
+            if (boss.x > boundsX * 0.8 || boss.x < -boundsX * 0.8) boss.vx *= -1;
+
+            boss.attackTimer++;
+            if (boss.attackTimer > 25) { 
+                entities.push({ type: 'SPELL_BOSS', x: boss.x - 60, y: boss.y, z: boss.z, vx: (playerPos.x - boss.x + 60)*0.03, vy: (playerPos.y - boss.y)*0.03, radius: 40 });
+                entities.push({ type: 'SPELL_BOSS', x: boss.x + 60, y: boss.y, z: boss.z, vx: (playerPos.x - boss.x - 60)*0.03, vy: (playerPos.y - boss.y)*0.03, radius: 40 });
+                boss.attackTimer = 0;
+            }
+
+            if (mouse.clicked && player.invulnTimer % 10 === 0) {
+                let tX = isMobileMode ? CW/2 : mouse.x;
+                let tY = isMobileMode ? CH/2 : mouse.y;
+                let targetX = playerPos.x + (tX - CW/2) * 3;
+                let targetY = playerPos.y + (tY - CH/2) * 3;
+
+                entities.push({ type: 'SPELL_PLAYER', x: playerPos.x, y: playerPos.y, z: 50, vx: (targetX - playerPos.x)*0.03, vy: (targetY - playerPos.y)*0.03, radius: 25 });
+                mouse.clicked = false;
+            }
+
+            for (let i = entities.length - 1; i >= 0; i--) {
+                let e = entities[i];
+                if (e.type === 'SPELL_PLAYER') {
+                    e.x += e.vx; e.y += e.vy; e.z += 60; 
+                    if (e.z > boss.z - 100 && e.z < boss.z + 100) {
+                        let dist = Math.hypot(e.x - boss.x, e.y - boss.y);
+                        if (dist < 200) { 
+                            boss.hp -= 5; entities.splice(i, 1);
+                            for(let j=0;j<15;j++) particles.push({x: boss.x, y: boss.y, z: boss.z, vx: (Math.random()-0.5)*30, vy: (Math.random()-0.5)*30, life: 30, color: player.magicColor, size: 10});
+                            continue;
+                        }
+                    }
+                    if (e.z > 3000) entities.splice(i, 1);
+                } else if (e.type === 'SPELL_BOSS') {
+                    e.x += e.vx; e.y += e.vy; e.z -= currentEnvSpeed * 0.8; 
+                    if (e.z < 100 && e.z > -100) {
+                        let dist = Math.hypot(e.x - playerPos.x, e.y - playerPos.y);
+                        if (dist < 150) {
+                            let dmg = player.isDefending ? 5 : 25; 
+                            player.hp -= dmg;
+                            player.invulnTimer = 20;
+                            if (player.isDefending) {
+                                document.getElementById('game-container').style.boxShadow = "inset 0 0 100px rgba(52,152,219,0.8)";
+                            } else {
+                                document.getElementById('game-container').style.boxShadow = "inset 0 0 150px rgba(46,204,113,0.8)";
+                            }
+                            setTimeout(() => document.getElementById('game-container').style.boxShadow = "none", 200);
+                            entities.splice(i, 1); continue;
+                        }
+                    }
+                    if (e.z < -200) entities.splice(i, 1);
+                }
+            }
+
+            if (player.hp <= 0) {
+                gameState = 'DEAD';
+                document.getElementById('hud').classList.add('hidden');
+                document.getElementById('boss-ui').classList.add('hidden');
+                document.getElementById('death-screen').classList.remove('hidden');
+                document.getElementById('crosshair').classList.add('hidden');
+                if(isMobileMode) document.getElementById('mobile-controls').classList.add('hidden');
+            }
+
+            if (boss.hp <= 0) {
+                gameState = 'WIN_ANIMATION'; transitionTimer = 0;
+                document.getElementById('hud').classList.add('hidden');
+                document.getElementById('boss-ui').classList.add('hidden');
+                document.getElementById('crosshair').classList.add('hidden');
+                if(isMobileMode) document.getElementById('mobile-controls').classList.add('hidden');
+                for(let j=0;j<100;j++) particles.push({x: boss.x, y: boss.y, z: boss.z, vx: (Math.random()-0.5)*50, vy: (Math.random()-0.5)*50, life: 120, color: '#2ecc71', size: 15});
+                entities = [];
+            }
+        }
+        updateUI();
+    }
+
+    function draw() {
+        if (gameState === 'PLATFORM_SELECT' || gameState === 'START' || gameState === 'LEVEL_READY') return;
+
+        const config = levelsConfig[currentLevel > 10 ? 9 : currentLevel - 1];
+        
+        if (gameState === 'WIN' || (gameState === 'WIN_ANIMATION' && transitionTimer > 200)) {
+            let alpha = gameState === 'WIN' ? 1 : Math.min(1, (transitionTimer - 200) / 100);
+            ctx.save(); ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#02050a'; ctx.fillRect(0, 0, CW, CH);
+            
+            ctx.fillStyle = '#0a0d14'; 
+            let cw2 = CW/2; let ch = CH;
+            ctx.fillRect(cw2 - 300, ch - 200, 600, 200);
+            ctx.fillRect(cw2 - 250, ch - 350, 80, 150);
+            ctx.beginPath(); ctx.moveTo(cw2 - 260, ch - 350); ctx.lineTo(cw2 - 210, ch - 450); ctx.lineTo(cw2 - 160, ch - 350); ctx.fill();
+            ctx.fillRect(cw2 - 80, ch - 450, 160, 250);
+            ctx.beginPath(); ctx.moveTo(cw2 - 100, ch - 450); ctx.lineTo(cw2, ch - 600); ctx.lineTo(cw2 + 100, ch - 450); ctx.fill();
+            ctx.fillRect(cw2 + 150, ch - 300, 90, 100);
+            ctx.beginPath(); ctx.moveTo(cw2 + 140, ch - 300); ctx.lineTo(cw2 + 195, ch - 420); ctx.lineTo(cw2 + 250, ch - 300); ctx.fill();
+
+            ctx.fillStyle = '#f1c40f'; ctx.shadowColor = '#f39c12'; ctx.shadowBlur = 10;
+            ctx.fillRect(cw2 - 220, ch - 280, 15, 25); ctx.fillRect(cw2 - 20, ch - 350, 20, 35);
+            ctx.fillRect(cw2 + 20, ch - 350, 20, 35); ctx.fillRect(cw2 + 180, ch - 250, 15, 25);
+            ctx.shadowBlur = 0;
+
+            fireworks.forEach(fw => {
+                ctx.globalAlpha = alpha * (fw.life / 80);
+                ctx.fillStyle = fw.color; ctx.beginPath(); ctx.arc(fw.x, fw.y, 4, 0, Math.PI*2); ctx.fill();
+            });
+            ctx.restore(); return; 
+        }
+
+        if (config.imgObj && config.imgObj.complete) {
+            let img = config.imgObj;
+            let scale = Math.max(CW / img.width, CH / img.height) * 1.2; 
+            let drawW = img.width * scale; let drawH = img.height * scale;
+            let parallaxX = (playerPos.x / boundsX) * (drawW * 0.08); let parallaxY = (playerPos.y / boundsY) * (drawH * 0.08);
+            let drawX = (CW - drawW)/2 - parallaxX; let drawY = (CH - drawH)/2 - parallaxY;
+
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+            ctx.fillStyle = `rgba(0, 0, 0, 0.65)`; ctx.fillRect(0, 0, CW, CH);
+            let glowGrad = ctx.createRadialGradient(CW/2, CH/2, 0, CW/2, CH/2, Math.max(CW, CH));
+            glowGrad.addColorStop(0, config.bg2); glowGrad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = glowGrad; ctx.fillRect(0, 0, CW, CH);
+        } else {
+            ctx.fillStyle = "#0a0a0a"; ctx.fillRect(0, 0, CW, CH);
+        }
+
+        if (currentLevel === 7 && Math.random() < 0.03 && gameState !== 'TRANSITION' && gameState !== 'WIN_ANIMATION') {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'; ctx.fillRect(0, 0, CW, CH);
+        }
+        if (gameState === 'TRANSITION' && transitionTimer > 300) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${(transitionTimer - 300) / 100})`; ctx.fillRect(0, 0, CW, CH);
+        }
+
+        let renderQueue = [];
+        stars.forEach(s => renderQueue.push({...s, type: 'STAR'}));
+        scenery.forEach(s => renderQueue.push(s));
+        particles.forEach(p => renderQueue.push({...p, type: 'PARTICLE'}));
+        entities.forEach(e => renderQueue.push(e));
+        if (gameState === 'BOSS') renderQueue.push({...boss, type: 'BOSS', radius: 120});
+
+        renderQueue.sort((a, b) => b.z - a.z);
+
+        renderQueue.forEach(item => {
+            if (item.type === 'STAR') {
+                let scale = FOV / (FOV + item.z);
+                if (scale > 0) {
+                    let sx = CW/2 + (item.x - playerPos.x) * scale; let sy = CH/2 + (item.y - playerPos.y) * scale;
+                    let speedMult = player.isAccelerating ? 0.3 : (currentLevel===5 ? 0.02 : 0.1); 
+                    if (gameState === 'TRANSITION' || gameState === 'WIN_ANIMATION') speedMult = 0.8;
+
+                    ctx.strokeStyle = currentLevel === 5 ? '#fff' : 'rgba(255, 255, 255, 0.6)'; 
+                    ctx.lineWidth = item.size * scale; ctx.beginPath(); ctx.moveTo(sx, sy); 
+                    
+                    if(currentLevel === 5 && !player.isAccelerating && gameState !== 'TRANSITION' && gameState !== 'WIN_ANIMATION') {
+                        ctx.lineTo(sx, sy - 20*scale); 
+                    } else {
+                        let pullY = gameState === 'WIN_ANIMATION' ? (sy-CH/2)*speedMult + 50 : (sy-CH/2)*speedMult;
+                        ctx.lineTo(sx + (sx-CW/2)*speedMult, sy + pullY); 
+                    }
+                    ctx.stroke();
+                }
+            } else if (item.type === 'PARTICLE') {
+                let scale = FOV / (FOV + item.z);
+                if (scale > 0) {
+                    let sx = CW/2 + (item.x - playerPos.x) * scale; let sy = CH/2 + (item.y - playerPos.y) * scale;
+                    ctx.globalAlpha = item.life / (gameState === 'WIN_ANIMATION' ? 120 : 30);
+                    ctx.fillStyle = item.color; ctx.beginPath(); ctx.arc(sx, sy, item.size * scale, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1.0;
+                }
+            } else if (item.type === 'BOSS') {
+                let scale = FOV / (FOV + item.z);
+                if (scale > 0) {
+                    let sx = CW/2 + (item.x - playerPos.x) * scale; let sy = CH/2 + (item.y - playerPos.y) * scale; let sr = item.radius * scale;
+                    let grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr*3);
+                    grad.addColorStop(0, '#000'); grad.addColorStop(0.4, 'rgba(46, 204, 113, 0.5)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(sx, sy, sr*3, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#ecf0f1'; ctx.beginPath(); ctx.arc(sx, sy, sr*0.6, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.arc(sx - sr*0.2, sy - sr*0.1, sr*0.1, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(sx + sr*0.2, sy - sr*0.1, sr*0.1, 0, Math.PI*2); ctx.fill();
+                }
+            } else if (['CANDLE', 'HOOP', 'MEMO'].includes(item.type)) { drawSceneryObject(item); } else { draw3DObject(item); }
+        });
+
+        if (gameState === 'TRANSITION' && transitionTimer > 300) return;
+
+        drawFirstPersonArms();
+        
+        if (player.isDefending) {
+            ctx.save();
+            let grad = ctx.createRadialGradient(CW/2, CH/2, CH*0.3, CW/2, CH/2, CH);
+            grad.addColorStop(0, 'rgba(52, 152, 219, 0)'); grad.addColorStop(0.8, 'rgba(52, 152, 219, 0.15)'); grad.addColorStop(1, 'rgba(41, 128, 185, 0.5)');
+            ctx.fillStyle = grad; ctx.fillRect(0, 0, CW, CH);
+            ctx.strokeStyle = 'rgba(52, 152, 219, 0.4)'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(CW/2, CH/2, CH*0.8, 0, Math.PI*2); ctx.stroke();
+            ctx.restore();
+        }
+        
+        if (player.isAccelerating && (gameState === 'PLAYING' || gameState === 'BOSS' || gameState === 'WIN_ANIMATION')) {
+            let speedGrad = ctx.createRadialGradient(CW/2, CH/2, CH*0.3, CW/2, CH/2, CH*0.8);
+            speedGrad.addColorStop(0, "rgba(0,0,0,0)"); speedGrad.addColorStop(1, "rgba(255,255,255,0.1)");
+            ctx.fillStyle = speedGrad; ctx.fillRect(0, 0, CW, CH);
+        }
+
+        if (!player.isDefending && player.invulnTimer % 4 > 1) { 
+            ctx.fillStyle = 'rgba(231, 76, 60, 0.3)'; ctx.fillRect(0, 0, CW, CH); 
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('hp-text').innerText = `HP: ${player.hp} / ${player.maxHp}`;
+        document.getElementById('hp-bar').style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+        
+        if (gameState === 'PLAYING') {
+            document.getElementById('level-progress').style.width = `${Math.min(100, (player.progress / player.maxProgress) * 100)}%`;
+            document.getElementById('egg-display').innerText = `已收集龍蛋: ${player.eggs}`;
+        } else if (gameState === 'BOSS') {
+            document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+        }
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        if (gameState !== 'PLATFORM_SELECT' && gameState !== 'START') {
+            requestAnimationFrame(gameLoop);
+        }
+    }
+</script>
+
+</body>
+</html>
